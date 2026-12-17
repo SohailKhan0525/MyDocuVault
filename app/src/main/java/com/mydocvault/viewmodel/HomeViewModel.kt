@@ -2,46 +2,42 @@ package com.mydocvault.viewmodel
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mydocvault.data.entity.DocumentEntity
-import com.mydocvault.data.entity.FolderEntity
+import com.mydocvault.data.entity.starKey
+import com.mydocvault.data.preferences.UserPreferences
 import com.mydocvault.data.repository.VaultRepository
-import com.mydocvault.utils.ImageToPdfConverter
-import com.mydocvault.utils.UpdateChecker
-import com.mydocvault.utils.UpdateInfo
+import com.mydocvault.utils.*
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: VaultRepository,
-    private val updateChecker: UpdateChecker
+    private val prefs: UserPreferences,
+    private val updateChecker: UpdateChecker,
+    state: SavedStateHandle
 ) : ViewModel() {
-    val folders: StateFlow<List<FolderEntity>> = repository.foldersByParent(null)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val folderId = state.get<Long>("folderId")
+    private val sharing = SharingStarted.WhileSubscribed(5_000)
+    val folder = (folderId?.let(repository::folderById) ?: flowOf(null))
+        .stateIn(viewModelScope, sharing, null)
+    val folders = (if (folderId == null) repository.allFolders() else repository.foldersByParent(folderId))
+        .stateIn(viewModelScope, sharing, emptyList())
+    val documents = (if (folderId == null) repository.allDocuments() else repository.documentsByFolder(folderId))
+        .stateIn(viewModelScope, sharing, emptyList())
+    val stars = prefs.starredFiles.stateIn(viewModelScope, sharing, emptySet())
 
-    val rootDocuments: StateFlow<List<DocumentEntity>> = repository.documentsByFolder(null)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
-    private val _selectedFilter = MutableStateFlow("ALL") // ALL, FOLDERS, IMAGES, PDFS, DOCS, SHEETS, SLIDES
-    val selectedFilter: StateFlow<String> = _selectedFilter.asStateFlow()
+    private val _importProgress = MutableStateFlow<String?>(null)
+    val importProgress = _importProgress.asStateFlow()
 
     private val _updateInfo = MutableStateFlow<UpdateInfo?>(null)
     val updateInfo: StateFlow<UpdateInfo?> = _updateInfo.asStateFlow()
@@ -78,7 +74,7 @@ class HomeViewModel @Inject constructor(
                 repository.importDocument(
                     uri = Uri.fromFile(createdPdf),
                     displayName = pdfName,
-                    folderId = null,
+                    folderId = folderId,
                     fileType = "pdf",
                     notes = "Created from " + imageUris.size + " images"
                 )
@@ -111,6 +107,7 @@ class HomeViewModel @Inject constructor(
                 }
                 updateChecker.startInstall(context, file)
             } catch (_: Exception) {
+                _actionMessage.value = "Could not install the update. Check your connection and try again."
             } finally {
                 _downloadProgress.value = null
             }
@@ -121,82 +118,50 @@ class HomeViewModel @Inject constructor(
         _updateInfo.value = null
     }
 
-    val searchedFolders: StateFlow<List<FolderEntity>> = _searchQuery
-        .flatMapLatest { query ->
-            if (query.isBlank()) flowOf(emptyList())
-            else repository.searchFolders(query.trim())
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val searchedDocuments: StateFlow<List<DocumentEntity>> = combine(_searchQuery, _selectedFilter) { query, filter ->
-        query to filter
-    }.flatMapLatest { (query, filter) ->
-        if (query.isBlank()) {
-            flowOf(emptyList())
-        } else {
-            repository.searchDocuments(query.trim()).map { docs ->
-                when (filter) {
-                    "IMAGES" -> docs.filter { it.fileType == "image" }
-                    "PDFS" -> docs.filter { it.fileType == "pdf" }
-                    "DOCS" -> docs.filter { it.fileType == "docx" || it.fileType == "doc" || it.fileType == "office" || it.fileType == "text" }
-                    "SHEETS" -> docs.filter { it.fileType == "spreadsheet" }
-                    "SLIDES" -> docs.filter { it.fileType == "presentation" }
-                    else -> docs
-                }
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    fun onSearchQueryChanged(query: String) {
-        _searchQuery.value = query
-    }
-
-    fun onFilterSelected(filter: String) {
-        _selectedFilter.value = filter
-    }
-
-    fun clearSearch() {
-        _searchQuery.value = ""
-        _selectedFilter.value = "ALL"
-    }
-
-    fun createFolder(name: String) {
-        viewModelScope.launch {
-            repository.createFolder(name, null)
-        }
-    }
-
-    fun renameFolder(folderId: Long, name: String) {
-        viewModelScope.launch {
-            repository.renameFolder(folderId, name)
-        }
-    }
-
-    fun deleteFolder(folderId: Long) {
-        viewModelScope.launch {
-            repository.deleteFolderRecursive(folderId)
-        }
-    }
-
-    fun renameDocument(documentId: Long, name: String) {
-        viewModelScope.launch {
-            repository.renameDocument(documentId, name)
-        }
-    }
-
-    fun deleteDocument(documentId: Long) {
-        viewModelScope.launch {
-            repository.deleteDocument(documentId)
-        }
-    }
-
-    fun importDocument(uri: android.net.Uri, name: String, type: String) {
+    private fun change(action: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                repository.importDocument(uri, name, null, type)
-            } catch (exception: Exception) {
-                _actionMessage.value = "Could not import " + name.take(80) + ": " +
-                    (exception.message?.take(100) ?: "file access failed")
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _actionMessage.value = e.message?.take(140) ?: "Couldn’t save that change."
+            }
+        }
+    }
+
+    fun toggleStar(doc: DocumentEntity) = change { prefs.toggleStar(doc.starKey) }
+    fun createFolder(name: String) = change { repository.createFolder(name, folderId) }
+    fun renameFolder(id: Long, name: String) = change { repository.renameFolder(id, name) }
+    fun deleteFolder(id: Long) = change { repository.deleteFolderRecursive(id) }
+    fun renameDocument(id: Long, name: String) = change { repository.renameDocument(id, name) }
+    fun deleteDocument(id: Long) = change { repository.deleteDocument(id) }
+
+    fun importFiles(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty() || _importProgress.value != null) return
+        val app = context.applicationContext
+        change {
+            var saved = 0
+            try {
+                for ((index, uri) in uris.withIndex()) {
+                    _importProgress.value = "Saving ${index + 1} of ${uris.size}"
+                    try {
+                        val name = withContext(Dispatchers.IO) { getDocumentDisplayName(app, uri) }
+                        repository.importDocument(uri, name, folderId, FileType.fromFileName(name).raw)
+                        saved++
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // A revoked provider grant must not cancel the remaining selections.
+                    }
+                }
+                _actionMessage.value = when {
+                    saved != uris.size -> "Saved $saved of ${uris.size}. Check file access and available space."
+                    saved == 1 -> "File saved"
+                    else -> "$saved files saved"
+                }
+            } finally {
+                _importProgress.value = null
             }
         }
     }

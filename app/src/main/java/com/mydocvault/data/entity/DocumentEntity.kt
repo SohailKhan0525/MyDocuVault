@@ -15,3 +15,6 @@ data class DocumentEntity(
     val createdAt: Long,
     val updatedAt: Long
 )
+
+// IDs can be reused after a deletion or restore.
+val DocumentEntity.starKey: String get() = "$id:$createdAt"

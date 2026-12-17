@@ -1,13 +1,28 @@
 <resources>
     <string name="guide_file_title">File it for later</string>
-    <string name="guide_file_body">Keep receipts and reports in folders you name. Your files start in private storage on this device.</string>
+    <string name="guide_file_body">Bring receipts, reports and photos together. Your vault starts in private storage on this device.</string>
     <string name="guide_read_title">Open to the page</string>
-    <string name="guide_read_body">Read a document, check a sheet or move through a slide deck without leaving the app. Install the Office reader once to read offline.</string>
+    <string name="guide_read_body">Read PDFs, explore spreadsheets and flip through slides from your vault.</string>
     <string name="guide_lock_title">Choose your PIN</string>
-    <string name="guide_lock_body">Set four digits to unlock your vault. You can turn on fingerprint or face unlock later in Settings if your device supports it.</string>
+    <string name="guide_lock_body">Choose four digits you’ll remember. You’ll use them to open your vault.</string>
     <string name="guide_step">Vault guide · %1$d of %2$d</string>
     <string name="guide_skip">Skip guide</string>
     <string name="guide_next">Continue</string>
     <string name="guide_back">Back</string>
     <string name="guide_pin">Set up PIN</string>
+    <string name="guide_error">Couldn’t save your setup. Please try again.</string>
+    <string name="guide_import">How do I add a file?</string>
+    <string name="guide_import_tip">Tap Add files, then Import any file. Pick a file to copy it into the vault. The original stays where it is.</string>
+    <string name="guide_folder">How do I organize files?</string>
+    <string name="guide_folder_tip">Tap New folder and give it a name, like Travel. Open that folder before adding your tickets or receipts.</string>
+    <string name="guide_offline">Can I read offline?</string>
+    <string name="guide_offline_tip">PDFs work offline straight away. The first time you open a Word, Excel or PowerPoint file, tap Install reader while online. LibreOffice will then work offline too.</string>
+    <string name="guide_open">What if a preview is unavailable?</string>
+    <string name="guide_open_tip">Choose another app to open that file. Only the file you select is shared with the reader you choose.</string>
+    <string name="guide_biometric">Can I use my fingerprint?</string>
+    <string name="guide_biometric_tip">Turn on Biometric unlock in Settings to use fingerprint or face unlock on supported devices. Keep your PIN handy as a backup.</string>
+    <string name="guide_change">Can I change my PIN?</string>
+    <string name="guide_change_tip">Unlock your vault, then go to Settings and tap Change PIN under Security. Verify your current PIN, then enter the new PIN twice.</string>
+    <string name="guide_expanded">Expanded</string>
+    <string name="guide_collapsed">Collapsed</string>
 </resources>

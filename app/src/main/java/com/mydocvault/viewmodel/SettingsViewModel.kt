@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import javax.inject.Inject
 
@@ -76,7 +79,7 @@ class SettingsViewModel @Inject constructor(
             _isChecking.value = true
             _error.value = null
             try {
-                val info = updateChecker.checkForUpdate(context, owner, repo)
+                val info = updateChecker.checkForUpdate(context, owner, repo, retryNetworkErrors = true)
                 _updateInfo.value = info
                 if (info == null) {
                     _error.value = "You're up to date! No newer version found."
@@ -97,6 +100,7 @@ class SettingsViewModel @Inject constructor(
                     _downloadProgress.value = percent
                 }
                 updateChecker.startInstall(context, file)
+                _updateInfo.value = null
             } catch (_: Exception) {
                 _error.value = "Download failed. Please try again."
             } finally {
@@ -118,19 +122,42 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun restoreBackup(zipFile: File) {
+    fun restoreBackup(context: Context, uri: android.net.Uri) {
+        if (_isRestoring.value || _isBackingUp.value) return
+        _isRestoring.value = true
         viewModelScope.launch {
-            _isRestoring.value = true
-            val success = backupManager.restoreBackup(zipFile)
-            _backupMessage.value = if (success) {
-                "Restore successful. The app will now restart."
-            } else {
-                "Restore failed. The selected file may be invalid."
+            val success = try {
+                withContext(Dispatchers.IO) {
+                    val temp = File.createTempFile("restore-", ".zip", context.cacheDir)
+                    try {
+                        val input = context.contentResolver.openInputStream(uri) ?: return@withContext false
+                        input.use { source ->
+                            temp.outputStream().use { dest ->
+                                val buffer = ByteArray(65536)
+                                var total = 0L
+                                while (true) {
+                                    val len = source.read(buffer)
+                                    if (len < 0) break
+                                    total += len
+                                    if (total > 2_200_000_000L) return@withContext false
+                                    dest.write(buffer, 0, len)
+                                }
+                            }
+                        }
+                        backupManager.restoreBackup(temp)
+                    } finally {
+                        temp.delete()
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            } finally {
+                _isRestoring.value = false
             }
-            _isRestoring.value = false
-            if (success) {
-                _restartApp.value = true
-            }
+            if (success) _restartApp.value = true
+            else _backupMessage.value = "Couldn’t restore this backup. Check the file and available space."
         }
     }
 
