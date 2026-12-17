@@ -75,8 +75,6 @@ class ImportActivity : ComponentActivity() {
             mimeResolver = { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() ?: "*/*" }
         )
     }
-
-
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,7 +177,7 @@ fun ImportScreen(viewModel: ImportViewModel, onFinish: () -> Unit) {
                             label = { Text("Document Name") },
                             isError = item.isUnsupported,
                             supportingText = if (item.isUnsupported) {
-                                { Text("Unsupported file type. Cannot open.", color = MaterialTheme.colorScheme.error) }
+                                { Text("Enter a file name.", color = MaterialTheme.colorScheme.error) }
                             } else null,
                             trailingIcon = {
                                 if (item.extension.isNotEmpty()) {

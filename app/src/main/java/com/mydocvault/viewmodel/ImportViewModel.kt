@@ -21,7 +21,7 @@ data class ImportItem(
     val notes: String = ""
 ) {
     val newFullName get() = if (extension.isEmpty()) baseName else "$baseName.$extension"
-    val isUnsupported get() = newFullName.isBlank()
+    val isUnsupported get() = baseName.isBlank()
 }
 
 @HiltViewModel

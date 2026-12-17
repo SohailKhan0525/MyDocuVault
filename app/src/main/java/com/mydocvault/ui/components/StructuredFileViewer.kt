@@ -107,7 +107,7 @@ private fun TablePreview(table: StructuredPreview.Table, onOpen: () -> Unit, off
             onDismissRequest = { selected = null },
             title = { Text("Row ${row + 1}") },
             text = {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(table.rows[row]) { index, value ->
                         Field("Column ${columnName(index)}", value.ifEmpty { "Empty" })
                     }

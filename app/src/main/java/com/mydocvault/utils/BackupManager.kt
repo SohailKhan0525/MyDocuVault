@@ -47,7 +47,15 @@ class BackupManager @Inject constructor(
 
     private val docsDir: File get() = File(context.filesDir, "documents")
 
-    suspend fun createBackup(): File? = access.lock.withLock {
+    suspend fun createBackup(): File? = try {
+        writeBackup()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
+    internal suspend fun writeBackup(): File? = access.lock.withLock {
         withContext(Dispatchers.IO) {
             val dir = getOrCreateBackupDir() ?: return@withContext null
             val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"))
@@ -58,7 +66,7 @@ class BackupManager @Inject constructor(
                 db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use {
                     check(it.moveToFirst() && it.getInt(0) == 0)
                 }
-                val database = context.getDatabasePath(DB_NAME)
+                val database = File(requireNotNull(db.openHelper.writableDatabase.path))
                 check(database.isFile)
                 var bytes = 0L
                 var count = 0
@@ -79,8 +87,6 @@ class BackupManager @Inject constructor(
                 dir.listFiles()?.filter { it.isFile && it != backup && it.name.startsWith(BACKUP_FILE_PREFIX) &&
                     it.name.endsWith(BACKUP_FILE_SUFFIX) }?.forEach { it.delete() }
                 backup
-            } catch (_: Exception) {
-                null
             } finally {
                 pending.delete()
             }
@@ -88,10 +94,14 @@ class BackupManager @Inject constructor(
     }
 
     suspend fun restoreBackup(zipFile: File): Boolean = access.lock.withLock {
-        withContext(Dispatchers.IO + NonCancellable) { restoreSnapshot(zipFile) }
+        try {
+            withContext(Dispatchers.IO + NonCancellable) { restoreSnapshot(zipFile) }
+        } catch (_: Exception) {
+            false
+        }
     }
 
-    private suspend fun restoreSnapshot(zipFile: File): Boolean {
+    internal suspend fun restoreSnapshot(zipFile: File): Boolean {
         val tempDir = File(context.cacheDir, "restore_tmp_${System.currentTimeMillis()}")
         return try {
             check(tempDir.mkdirs())
@@ -164,8 +174,6 @@ class BackupManager @Inject constructor(
             }
             previous.deleteRecursively()
             true
-        } catch (_: Exception) {
-            false
         } finally {
             tempDir.deleteRecursively()
         }

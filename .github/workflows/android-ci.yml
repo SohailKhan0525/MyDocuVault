@@ -71,6 +71,7 @@ jobs:
             adb install -t apks/reader-test.apk
             adb shell pm grant com.mydocvault android.permission.POST_NOTIFICATIONS
             adb shell am instrument -w -r com.mydocvault.test/androidx.test.runner.AndroidJUnitRunner | tee device-results.txt
+            adb exec-out run-as com.mydocvault cat files/library-fixture.png > library-fixture.png
             adb shell am instrument -w -r com.mydocvault.reader.test/androidx.test.runner.AndroidJUnitRunner | tee reader-results.txt
             grep -Eq '^OK \(2 tests\)' reader-results.txt
             grep -Eq '^OK \([1-9][0-9]* tests?\)' device-results.txt
@@ -82,6 +83,7 @@ jobs:
           path: |
             device-results.txt
             reader-results.txt
+            library-fixture.png
           if-no-files-found: ignore
 
   compact-release:

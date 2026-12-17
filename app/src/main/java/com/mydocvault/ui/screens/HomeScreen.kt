@@ -77,8 +77,15 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
     val selectPages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isNotEmpty()) viewModel.createPdfFromImages(context, it)
     }
-    fun closeSearch() { searching = false; query = ""; filter = "All" }
-    fun selectShelf(next: Shelf) { closeSearch(); shelf = next }
+    fun closeSearch() {
+        searching = false
+        query = ""
+        filter = "All"
+    }
+    fun selectShelf(next: Shelf) {
+        closeSearch()
+        shelf = next
+    }
     fun pickPhotos() = selectPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     fun pickFiles() = selectFiles.launch(arrayOf("*/*"))
     fun makePdf() = selectPages.launch(arrayOf("image/*"))
@@ -126,7 +133,12 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
         if (filter !in groups && files.isNotEmpty()) filter = "All"
     }
     val grid = rememberLazyGridState()
-    LaunchedEffect(shelf, filter, query, order) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }
+    var previousSelection by remember { mutableStateOf(listOf(shelf.name, filter, query, order.name)) }
+    LaunchedEffect(shelf, filter, query, order) {
+        val selection = listOf(shelf.name, filter, query, order.name)
+        if (selection != previousSelection) grid.scrollToItem(0)
+        previousSelection = selection
+    }
     val colors = MaterialTheme.colorScheme
     val busy = progress ?: if (creatingPdf) "Making PDF…" else null
     Scaffold(

@@ -34,6 +34,9 @@ class ViewerViewModel @Inject constructor(
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError = _saveError.asStateFlow()
+    fun clearSaveError() { _saveError.value = null }
 
     private val _savedDocumentId = MutableStateFlow<Long?>(null)
     val savedDocumentId: StateFlow<Long?> = _savedDocumentId.asStateFlow()
@@ -71,6 +74,7 @@ class ViewerViewModel @Inject constructor(
                 _isSaving.value = false
                 onSuccess()
             } catch (_: Exception) {
+                _saveError.value = "Couldn’t save this file. Check access and available space."
                 _isSaving.value = false
             }
         }

@@ -25,10 +25,10 @@ class VaultStorageTest {
         val testContext = object : ContextWrapper(app) {
             override fun getFilesDir() = root
             override fun getExternalFilesDir(type: String?) = File(root, type ?: "external").apply { mkdirs() }
-            override fun getDatabasePath(name: String) = File(root, name)
+            override fun getDatabasePath(name: String) = if (File(name).isAbsolute) File(name) else File(root, name)
             override fun getApplicationContext(): Context = this
         }
-        val database = Room.databaseBuilder(testContext, VaultDatabase::class.java, File(root, "vault.db").path).build()
+        val database = Room.databaseBuilder(testContext, VaultDatabase::class.java, "vault.db").build()
         val access = VaultAccess()
         val manager = BackupManager(testContext, access, database)
         val repo = VaultRepositoryImpl(database.folderDao(), database.documentDao(), database, access,
@@ -46,7 +46,7 @@ class VaultStorageTest {
             assertEquals("First", firstFile.readText())
             assertTrue(runCatching { repo.replaceDocument(first, Uri.fromFile(File(root, "missing"))) }.isFailure)
             assertEquals("First", firstFile.readText())
-            val backup = requireNotNull(manager.createBackup())
+            val backup = requireNotNull(manager.writeBackup())
             val invalid = File(root, "invalid.zip")
             ZipOutputStream(invalid.outputStream()).use { zip ->
                 zip.putNextEntry(ZipEntry("db/vault.db"))
@@ -55,7 +55,7 @@ class VaultStorageTest {
             assertFalse(manager.restoreBackup(invalid))
             assertEquals("First", firstFile.readText())
             repo.deleteDocument(first)
-            assertTrue(manager.restoreBackup(backup))
+            assertTrue(manager.restoreSnapshot(backup))
             assertEquals("First", File(requireNotNull(repo.getDocument(first)).filePath).readText())
             assertEquals("Test note", repo.getDocument(first)?.notes)
             assertEquals("Second", File(requireNotNull(repo.getDocument(second)).filePath).readText())
