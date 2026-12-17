@@ -41,21 +41,22 @@ internal fun ComicReader(file: File, openElsewhere: () -> Unit) {
     var page by rememberSaveable(file.path, pages.size) { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            key(file, page) {
+            val selectedPage = pages[page.coerceIn(pages.indices)]
+            key(file, selectedPage) {
                 val image by produceState<Result<android.graphics.Bitmap>?>(null) {
                     value = withContext(Dispatchers.IO) {
                         runCatching {
                             ZipFile(file).use { zip ->
-                                val entry = requireNotNull(zip.getEntry(pages[page]))
+                                val entry = requireNotNull(zip.getEntry(selectedPage))
                                 require(entry.size in 1..16_777_216L)
                                 val bytes = ByteArray(entry.size.toInt())
                                 zip.getInputStream(entry).use { java.io.DataInputStream(it).readFully(bytes) }
-                                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
                                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                                 require(options.outWidth > 0 && options.outHeight > 0)
                                 options.inJustDecodeBounds = false
-                                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 2560) {
-                                    options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+                                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 2560) {
+                                    options.inSampleSize = options.inSampleSize * 2
                                 }
                                 requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
                             }

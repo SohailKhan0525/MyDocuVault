@@ -6,23 +6,9 @@
 
 ## What Does It Do?
 
-MyDocuVault gives you a secure, private space on your Android device to store and organise sensitive documents. Think of it as an encrypted filing cabinet that lives entirely on your phone:
+Start in **Browse** to organise folders or import several files at once. **Recent** shows the latest changes across your vault. Tap the star beside a file to keep it in **Starred**. Search names and notes, filter by file type or sort by name, format and last modification.
 
-- You set a **4-digit PIN** (and optionally enable **fingerprint / face unlock**) to protect access.
-- Inside, you can create a **nested folder hierarchy** to organise files any way you like.
-- You can **import any file type**, including PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, images, archives, media, and generic files, then rename, move, share, or delete them.
-- You can **combine up to 100 selected images into a single multi-page PDF** directly on your device.
-- Everything is stored in the app's **private internal storage** — other apps cannot access your files.
-- A built-in **backup system** zips your documents and database into a single file saved to `Documents/MyDocuVaultBackup/` on your device — and can restore everything from that same file.
-- **Auto-backup** runs silently every 8 hours in the background using WorkManager so your data is always protected.
-- A built-in **update checker** queries GitHub Releases for new versions, shows a system notification when an update is available, and lets you download and install it directly inside the app.
-
----
-
-### Search & Discovery
-- 🔍 **Full Vault Search** — instant real-time search across all folders and documents by name, notes, or file type
-- 🏷️ **Type Filters** — filter search results by Images, PDFs, or Word/Docs with one tap
-- 📂 **In-Folder Filtering** — quickly find specific items inside large folders
+New files use private app storage by default. You can choose public Documents or Downloads in Settings. The PIN protects the app and the device keystore protects its saved credential. Documents and exported ZIPs use the storage location’s file protections.
 
 ### Interoperability & Sharing
 - 📲 **Open with MyDocu** — open files directly from WhatsApp, Telegram, Gmail, and file managers with in-app viewing and optional saving to a vault folder
@@ -49,30 +35,29 @@ The vault and Android’s **Open with** action share the same offline readers.
 
 | File | In-app reader |
 |---|---|
-| Word, Excel, PowerPoint (including DOC, XLS and PPT), OpenDocument, RTF, CSV and TXT | LibreOfficeKit with document layout, zoom and native sheet or slide navigation |
-| PDF | AndroidPdfViewer with zoom, page scrolling and password entry |
-| Images | Coil with pinch and double-tap zoom; available decoders vary by Android version |
+| Word, Excel, PowerPoint, OpenDocument, RTF and TXT | Signed LibreOfficeKit reader installed on first use |
+| CSV and TSV | Scrollable table, full row details and optional LibreOffice handoff. Preview up to 2,000 rows and 32 columns |
+| VCF and ICS | Contact, calendar and task details, up to 500 records |
+| PDF | PDFium with zoom, page scrolling and password entry |
+| Images including SVG, GIF and WebP | Coil with zoom controls and pan gestures. Animation and codec support varies by Android version |
 | Audio and video | Media3 playback for supported containers and device codecs |
-| Markdown and source code | Markwon and bundled highlight.js, with a 512 KiB preview limit |
-| ZIP, JAR, APK, AAB, 7z and tar archives | Entry index with up to 1,000 names |
-| EPUB | Chapter navigation with formatted text and embedded raster images in unencrypted books |
-| TTF and OTF fonts | A type specimen rendered in the selected font |
-| SQLite databases | Read-only table and view definitions |
+| Markdown, HTML, Jupyter notebooks, source and logs | Formatted articles, saved notebook cells and highlighted source with find and type controls. Up to 2 MiB |
+| ZIP and related packages, 7z, TAR, gzip, bzip2, XZ, LZMA, ar, Debian and CPIO | Browse and search up to 2,000 entries. Individual previews up to 16 MiB and streaming scans up to 64 MiB |
+| EPUB, FictionBook and CBZ | Navigate unencrypted EPUB chapters, read formatted FB2 text or turn comic pages |
+| TTF, TTC and OTF | Type specimen |
+| SQLite | Read-only table and view definitions |
 
-Other formats can be stored and opened using a compatible installed app. No vault files are uploaded for rendering.
+Files stay on the device for previews. For specialist formats, unsupported codecs, encrypted archives and larger entries, use **Open with** and choose a compatible installed app.
 
-### Backup & Restore
-- 💾 **Manual backup** — tap *Back up now* in Settings to create a timestamped ZIP containing all documents and the Room database
-- 📂 **Backup location** — `Documents/MyDocuVaultBackup/MyDocuVault_backup_YYYY-MM-DD_HH-mm-ss.zip`
-- ⏰ **Auto-backup** — WorkManager schedules a backup every 8 hours (runs only when battery is not low)
-- 📥 **Restore** — pick any previous backup ZIP from the file picker; documents and database are fully restored
-- 🔔 **Notifications** — silent notification confirms when auto-backup completes
+### Backup and restore
+
+**Settings → Backup and restore** creates a ZIP in the app’s backup directory with the database and private documents. Files saved to public Documents and Downloads are referenced by path. Keep separate copies of those files. The automatic backup runs about every eight hours when the battery allows. A completed backup replaces the previous copy. Restoring validates the archive and file index before replacing documents and asks you to unlock the vault again. The backup limit is 2 GiB uncompressed and 50,000 entries.
 
 ### App Updates
 
 Use **Settings → Updates → Release notifications** to allow update alerts. Android schedules connected background checks roughly every six hours, including after reboots. Timing depends on power and network availability. Each newer version is announced once.
 
-- 🔔 **Auto-check on launch** — queries GitHub Releases API when the app starts; shows a system notification if a newer version is available
+- 🔔 **Auto-check on launch** — checks GitHub Releases when you reach the library and offers to download newer versions
 - 🔔 **Manual check** — tap *Check* in Settings → Updates to check on demand
 - ⬇️ **In-app download & install** — downloads the APK with a progress bar and launches the system installer
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,17 +34,29 @@ class DocumentViewModel @Inject constructor(
         }
     }
 
-    fun moveDocument(documentId: Long, folderId: Long?) {
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
+    fun clearError() { _error.value = null }
+
+    private fun change(action: suspend () -> Unit) {
         viewModelScope.launch {
-            repository.moveDocument(documentId, folderId)
-            _document.value = repository.getDocument(documentId)
+            try {
+                action()
+                _document.value = repository.getDocument(documentId)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                _error.value = "Couldn’t change this file. Check access and available space."
+            }
         }
     }
 
+    fun moveDocument(documentId: Long, folderId: Long?) {
+        change { repository.moveDocument(documentId, folderId) }
+    }
+
     fun replaceDocument(documentId: Long, uri: android.net.Uri) {
-        viewModelScope.launch {
-            repository.replaceDocument(documentId, uri)
-            _document.value = repository.getDocument(documentId)
-        }
+        change { repository.replaceDocument(documentId, uri) }
     }
 }

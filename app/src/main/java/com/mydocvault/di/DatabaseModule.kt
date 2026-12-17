@@ -25,7 +25,6 @@ object DatabaseModule {
         }
         return Room.databaseBuilder(context, VaultDatabase::class.java, "vault.db")
             .addMigrations(MIGRATION_1_2)
-            .fallbackToDestructiveMigration()
             .build()
     }
 

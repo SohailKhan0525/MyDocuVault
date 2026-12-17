@@ -160,7 +160,7 @@ private fun ArchiveBrowser(archive: File, name: String, contents: ArchiveIndex, 
 private fun MemberPreview(archive: File, name: String, member: ArchiveMember, openElsewhere: () -> Unit) {
     val cache = LocalContext.current.cacheDir
     val type = FileType.fromFileName(member.name)
-    if (type == FileType.ARCHIVE || type == FileType.OTHER) {
+    if (type == FileType.ARCHIVE || member.name.endsWith(".cbz", ignoreCase = true)) {
         ReaderMessage("Use an archive app to open this entry.", "Open archive with…", openElsewhere)
         return
     }

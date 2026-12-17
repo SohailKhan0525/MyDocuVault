@@ -96,10 +96,12 @@ internal fun chapterHtml(file: File, page: String): String {
 
 internal fun articleHtml(body: Element, book: Boolean = false): String {
     val policy = Safelist.relaxed().removeAttributes("a", "href")
-        .addTags("section", "article", "aside", "figure", "figcaption", "hr", "mark", "details", "summary")
+        .addTags("em", "strong", "section", "article", "aside", "figure", "figcaption", "hr", "mark", "details", "summary")
     if (book) policy.removeProtocols("img", "src", "http")
     else policy.removeTags("img")
-    val clean = Jsoup.clean(body.html(), policy)
+    // Preserve whitespace inside verses, emphasis, preformatted code and notebook outputs.
+    body.ownerDocument()?.outputSettings()?.prettyPrint(false)
+    val clean = Jsoup.clean(body.html(), "", policy, org.jsoup.nodes.Document.OutputSettings().prettyPrint(false))
     val images = if (book) "https://$BOOK_HOST" else "'none'"
     return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src $images; style-src 'unsafe-inline'">
@@ -134,7 +136,7 @@ private fun notebookArticle(source: String): String? {
         return null
     }
     if (cells.length() !in 1..2_000) return null
-    val body = Element("div")
+    val body = org.jsoup.nodes.Document.createShell("").body()
     for (position in 0 until cells.length()) {
         val cell = cells.optJSONObject(position) ?: continue
         val input = notebookText(cell.opt("source"))
@@ -173,7 +175,7 @@ internal fun readDocument(file: File, extension: String): ReadingContent {
         "html", "htm", "xhtml" -> articleHtml(Jsoup.parse(source).body())
         "fb2" -> {
             val book = Jsoup.parse(source, "", Parser.xmlParser())
-            val body = Element("div")
+            val body = org.jsoup.nodes.Document.createShell("").body()
             book.select("FictionBook > body").forEach { section ->
                 section.select("title, subtitle").forEach { it.tagName("h2") }
                 section.select("emphasis").forEach { it.tagName("em") }

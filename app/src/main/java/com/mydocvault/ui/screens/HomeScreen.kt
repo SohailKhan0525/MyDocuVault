@@ -88,7 +88,7 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
     LaunchedEffect(message) {
         message?.let { snackbar.showSnackbar(it); viewModel.clearActionMessage() }
     }
-    LaunchedEffect(Unit) { if (home) viewModel.checkForUpdate(context) }
+    LaunchedEffect(Unit) { if (home) viewModel.checkForUpdate(context.applicationContext) }
     val allFolders = remember(folders) { folders.associateBy { it.id } }
     val scoped = remember(files, shelf, stars, searching, filter) {
         when {
@@ -121,6 +121,9 @@ fun HomeScreen(navController: NavController, viewModel: HomeViewModel = hiltView
             if (shelf == Shelf.Browse && folders.isNotEmpty()) add("Folders")
             addAll(available.map { it.libraryGroup() }.distinct().sorted())
         }
+    }
+    LaunchedEffect(groups) {
+        if (filter !in groups && files.isNotEmpty()) filter = "All"
     }
     val grid = rememberLazyGridState()
     LaunchedEffect(shelf, filter, query, order) { if (grid.firstVisibleItemIndex > 0) grid.scrollToItem(0) }

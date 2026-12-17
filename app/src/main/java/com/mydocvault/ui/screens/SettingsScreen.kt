@@ -1,6 +1,5 @@
 package com.mydocvault.ui.screens
 
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,15 +93,12 @@ fun SettingsScreen(
         }
     }
 
-    // A restore closes Room. Re-enter through the launcher to rebuild its database and unlock state.
+    // After restoring, clear stale navigation state and re-enter through the normal PIN gate.
     LaunchedEffect(restartApp) {
         if (restartApp) {
-            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            if (intent != null) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
+            navController.navigate(NavRoutes.Splash) {
+                popUpTo(navController.graph.id) { inclusive = true }
             }
-            android.os.Process.killProcess(android.os.Process.myPid())
         }
     }
 
@@ -208,7 +204,7 @@ fun SettingsScreen(
             title = { Text("Restore this backup?") },
             text = {
                 Text("This replaces your vault index and private documents with the selected backup. " +
-                    "Newer changes may be lost. MyDocuVault will restart when the restore finishes.",
+                    "Newer changes may be lost. Unlock your vault again after restoring.",
                     Modifier.verticalScroll(rememberScrollState()))
             },
             confirmButton = {
@@ -226,7 +222,7 @@ fun SettingsScreen(
         )
     }
 
-    // Keep the settings destination (and its ViewModel) alive while Room is replaced.
+    // Keep restore progress visible until the transaction finishes.
     if (isRestoring) {
         AlertDialog(
             onDismissRequest = {},
@@ -234,7 +230,7 @@ fun SettingsScreen(
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Keep MyDocuVault open. It will restart when your files are ready.")
+                    Text("Keep MyDocuVault open. You’ll unlock the vault again when your files are ready.")
                 }
             },
             confirmButton = {}

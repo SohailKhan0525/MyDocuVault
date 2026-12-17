@@ -106,7 +106,9 @@ class HomeViewModel @Inject constructor(
                     _downloadProgress.value = percent
                 }
                 updateChecker.startInstall(context, file)
+                _updateInfo.value = null
             } catch (_: Exception) {
+                _updateInfo.value = null
                 _actionMessage.value = "Could not install the update. Check your connection and try again."
             } finally {
                 _downloadProgress.value = null

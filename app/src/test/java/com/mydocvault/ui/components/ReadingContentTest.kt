@@ -37,7 +37,7 @@ class ReadingContentTest {
         val fiction = document("novel.fb2", """<FictionBook><body><section><title>Part 1</title>
             <p><emphasis>Word</emphasis></p></section></body><binary>hidden</binary></FictionBook>""")
         val html = requireNotNull(fiction.article)
-        assertTrue(html.contains("<em>Word</em>"))
+        assertEquals(html, "Word", org.jsoup.Jsoup.parse(html).selectFirst("em")?.text())
         assertFalse(html.contains("hidden"))
     }
 
