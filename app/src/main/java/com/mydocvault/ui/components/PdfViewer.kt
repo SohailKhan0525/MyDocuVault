@@ -32,11 +32,13 @@ import com.github.barteksc.pdfviewer.scroll.DefaultScrollHandle
 import java.io.File
 
 @Composable
-fun PdfViewer(filePath: String) {
+fun PdfViewer(filePath: String, openElsewhere: () -> Unit) {
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var needsPassword by remember { mutableStateOf(false) }
     var wrongPassword by remember { mutableStateOf(false) }
+    var retry by remember(filePath) { mutableStateOf(0) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable(filePath) { mutableStateOf(0) }
     var password by remember { mutableStateOf("") }
 
     Box(
@@ -44,7 +46,7 @@ fun PdfViewer(filePath: String) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        key(filePath, password) {
+        key(filePath, retry) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -57,7 +59,8 @@ fun PdfViewer(filePath: String) {
                             .enableSwipe(true)
                             .swipeHorizontal(false)
                             .enableDoubletap(true)
-                            .defaultPage(0)
+                            .defaultPage(page)
+                            .onPageChange { current, _ -> page = current }
                             .onLoad {
                                 isLoading = false
                                 needsPassword = false
@@ -108,11 +111,17 @@ fun PdfViewer(filePath: String) {
                     }
                 }
                 Text(
-                    text = errorMessage ?: "Failed to load PDF",
+                    text = "Couldn’t display this PDF.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center
                 )
+                androidx.compose.material3.OutlinedButton(onClick = openElsewhere) { Text("Open with…") }
+                androidx.compose.material3.TextButton(onClick = {
+                    retry++
+                    isLoading = true
+                    errorMessage = null
+                }) { Text("Try again") }
             }
         }
     }
@@ -121,6 +130,7 @@ fun PdfViewer(filePath: String) {
         PdfPasswordDialog(
             isWrongPassword = wrongPassword,
             onConfirm = { enteredPassword ->
+                retry++
                 password = enteredPassword
                 needsPassword = false
                 wrongPassword = false

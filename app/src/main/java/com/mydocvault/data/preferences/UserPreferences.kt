@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mydocvault.utils.AndroidKeystoreCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -21,6 +22,17 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class UserPreferences @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
+    private val stars = stringSetPreferencesKey("starred_files")
+
+    val starredFiles = context.dataStore.data.map { it[stars].orEmpty() }
+
+    suspend fun toggleStar(key: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[stars].orEmpty()
+            prefs[stars] = if (key in current) current - key else current + key
+        }
+    }
+
     private val pinKey = stringPreferencesKey("pin")
     private val biometricEnabledKey = booleanPreferencesKey("biometric_enabled")
     private val onboardingCompletedKey = booleanPreferencesKey("onboarding_completed")

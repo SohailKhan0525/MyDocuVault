@@ -11,7 +11,6 @@ import com.mydocvault.ui.screens.GuidePage
 import androidx.navigation.navArgument
 import androidx.navigation.NavType
 import com.mydocvault.ui.screens.DocumentViewerScreen
-import com.mydocvault.ui.screens.FolderDetailScreen
 import com.mydocvault.ui.screens.HomeScreen
 import com.mydocvault.ui.screens.OnboardingScreen
 import com.mydocvault.ui.screens.PinScreen
@@ -61,7 +60,7 @@ fun AppNavGraph(
             route = "${NavRoutes.Folder}/{folderId}",
             arguments = listOf(navArgument("folderId") { type = NavType.LongType })
         ) {
-            FolderDetailScreen(navController)
+            HomeScreen(navController)
         }
         composable(
             route = "${NavRoutes.Document}/{documentId}",

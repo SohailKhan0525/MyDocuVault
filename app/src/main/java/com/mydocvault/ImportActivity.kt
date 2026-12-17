@@ -3,8 +3,7 @@ package com.mydocvault
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
+import com.mydocvault.utils.getDocumentDisplayName
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,7 +33,8 @@ class ImportActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (savedInstanceState == null || viewModel.items.value.isEmpty()) handleIntent(intent)
         
         setContent {
             MyDocVaultTheme(darkTheme = isSystemInDarkTheme()) {
@@ -59,6 +59,11 @@ class ImportActivity : ComponentActivity() {
         }
 
         if (uris.isEmpty()) {
+            val clip = intent.clipData
+            if (clip != null) for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(uris::add)
+        }
+        uris.removeAll { it.scheme != "content" || it.authority?.substringAfterLast('@') == "$packageName.fileprovider" }
+        if (uris.isEmpty()) {
             Toast.makeText(this, "No files to open or import", Toast.LENGTH_SHORT).show()
             finish()
             return
@@ -66,78 +71,9 @@ class ImportActivity : ComponentActivity() {
 
         viewModel.setItems(
             uris = uris,
-            nameResolver = { uri -> getFileName(uri) },
-            mimeResolver = { uri -> getMimeType(uri) }
+            nameResolver = { uri -> getDocumentDisplayName(this, uri) },
+            mimeResolver = { uri -> runCatching { contentResolver.getType(uri) }.getOrNull() ?: "*/*" }
         )
-    }
-
-    private fun getFileName(uri: Uri): String {
-        var result: String? = null
-        if (uri.scheme == "content") {
-            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0) {
-                        result = cursor.getString(index)
-                    }
-                }
-            }
-        }
-        if (result == null) {
-            result = uri.path
-            val cut = result?.lastIndexOf('/') ?: -1
-            if (cut != -1) {
-                result = result?.substring(cut + 1)
-            }
-        }
-        var name = result ?: "Unknown File"
-        
-        val fileType = com.mydocvault.utils.FileType.fromFileName(name)
-        if (fileType == com.mydocvault.utils.FileType.OTHER && name.lastIndexOf('.') <= 0) {
-            val mimeType = getMimeType(uri)
-            var ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
-            
-            // Fallbacks for common mime types if MimeTypeMap fails
-            if (ext.isNullOrEmpty()) {
-                ext = when (mimeType) {
-                    "image/jpeg" -> "jpg"
-                    "image/png" -> "png"
-                    "image/webp" -> "webp"
-                    "image/gif" -> "gif"
-                    "image/tiff" -> "tif"
-                    "application/pdf" -> "pdf"
-                    "application/msword" -> "doc"
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
-                    "application/vnd.ms-excel" -> "xls"
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
-                    "application/vnd.ms-excel.sheet.macroEnabled.12" -> "xlsm"
-                    "application/vnd.ms-powerpoint" -> "ppt"
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
-                    "application/vnd.ms-powerpoint.presentation.macroEnabled.12" -> "pptm"
-                    "application/vnd.oasis.opendocument.spreadsheet" -> "ods"
-                    "application/vnd.oasis.opendocument.presentation" -> "odp"
-                    "text/csv" -> "csv"
-                    "text/markdown" -> "md"
-                    "text/plain" -> "txt"
-                    "application/zip" -> "zip"
-                    else -> null
-                }
-            }
-            
-            if (!ext.isNullOrEmpty()) {
-                name = "$name.$ext"
-            }
-        }
-        return name
-    }
-
-    private fun getMimeType(uri: Uri): String {
-        return if (uri.scheme == "content") {
-            contentResolver.getType(uri) ?: "*/*"
-        } else {
-            val extension = MimeTypeMap.getFileExtensionFromUrl(uri.toString())
-            MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.lowercase()) ?: "*/*"
-        }
     }
 }
 
@@ -241,7 +177,7 @@ fun ImportScreen(viewModel: ImportViewModel, onFinish: () -> Unit) {
                             label = { Text("Document Name") },
                             isError = item.isUnsupported,
                             supportingText = if (item.isUnsupported) {
-                                { Text("Unsupported file type. Cannot open.", color = MaterialTheme.colorScheme.error) }
+                                { Text("Enter a file name.", color = MaterialTheme.colorScheme.error) }
                             } else null,
                             trailingIcon = {
                                 if (item.extension.isNotEmpty()) {

@@ -32,6 +32,9 @@ interface DocumentDao {
     @Query("SELECT * FROM documents ORDER BY updatedAt DESC")
     fun getAllDocuments(): Flow<List<DocumentEntity>>
 
+    @Query("SELECT * FROM documents")
+    suspend fun getAllDocumentsOnce(): List<DocumentEntity>
+
     @Query("SELECT * FROM documents WHERE name LIKE '%' || :query || '%' OR notes LIKE '%' || :query || '%' ORDER BY updatedAt DESC")
     fun searchDocuments(query: String): Flow<List<DocumentEntity>>
 

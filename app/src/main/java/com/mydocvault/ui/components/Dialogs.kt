@@ -39,6 +39,7 @@ fun RenameDialog(
         text = {
             OutlinedTextField(
                 value = text,
+                label = { Text("Name") },
                 onValueChange = { text = it },
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true
@@ -46,7 +47,8 @@ fun RenameDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (text.isNotBlank()) onConfirm(text.trim()) },
+                onClick = { onConfirm(text.trim()) },
+                enabled = text.trim().trim('.').isNotEmpty(),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Save")

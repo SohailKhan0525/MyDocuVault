@@ -1,6 +1,8 @@
 package com.mydocvault.ui.components
 
 import android.widget.Toast
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,13 +18,27 @@ import com.mydocvault.utils.FileType
 import com.mydocvault.utils.openDocumentExternally
 import com.mydocvault.utils.openOfficeInLibreOffice
 import java.io.File
+import com.mydocvault.utils.detectFileExtension
+import com.mydocvault.utils.supportsArchivePreview
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
-fun FileReader(file: File, name: String, storedType: FileType) {
+fun FileReader(file: File, name: String, storedType: FileType, allowArchive: Boolean = true) {
     val context = LocalContext.current
-    val detected = FileType.fromFileName(name)
+    val originalType = FileType.fromFileName(name)
+    val originalExt = name.substringAfterLast('.', "").lowercase()
+    val ext = if (originalType == FileType.OTHER || originalExt == "ts") {
+        val detected by produceState<String?>(null, file, originalExt) {
+            value = withContext(Dispatchers.IO) { detectFileExtension(file) ?: originalExt }
+        }
+        detected ?: return ReaderLoading()
+    } else originalExt
+    val detected = if (ext == originalExt) originalType else FileType.fromFileName("preview.$ext")
     val type = if (detected == FileType.OTHER) storedType else detected
-    val ext = name.substringAfterLast('.', "").lowercase()
+    val table = ext == "csv" || ext == "tsv"
+    var office by rememberSaveable(file.path) { mutableStateOf(false) }
+    if (office) androidx.activity.compose.BackHandler { office = false }
     val openElsewhere = {
         if (!openDocumentExternally(context, file.path, name)) {
             Toast.makeText(context, "Could not open this file.", Toast.LENGTH_SHORT).show()
@@ -30,6 +46,8 @@ fun FileReader(file: File, name: String, storedType: FileType) {
     }
     when {
         !file.isFile -> ReaderMessage("This file is no longer available.")
+        table && !office -> StructuredFileViewer(file, ext, openElsewhere, onOpenInOffice = { office = true })
+        type == FileType.CONTACT || type == FileType.CALENDAR -> StructuredFileViewer(file, ext, openElsewhere)
         type in setOf(FileType.DOCX, FileType.OFFICE, FileType.SPREADSHEET, FileType.PRESENTATION) ||
             ext == "txt" -> WithOfficeReader(openElsewhere) {
             var launched by rememberSaveable(file.path) { mutableStateOf(false) }
@@ -48,16 +66,17 @@ fun FileReader(file: File, name: String, storedType: FileType) {
             else if (failed) ReaderMessage("The office reader could not open this file.", "Choose another app", openElsewhere)
             else ReaderMessage(name, "Read document", read)
         }
+        allowArchive && ext == "cbz" -> ComicReader(file, openElsewhere)
         ext == "epub" -> EpubReader(file, openElsewhere)
-        ext in setOf("ttf", "otf") -> FontSpecimen(file, openElsewhere)
-        ext in setOf("sqlite", "sqlite3", "db") -> DatabaseIndex(file, openElsewhere)
-        type == FileType.IMAGE -> ZoomableImage(file.path)
-        type == FileType.PDF -> PdfViewer(file.path)
+        ext in setOf("ttf", "otf", "ttc") -> FontSpecimen(file, openElsewhere)
+        ext in setOf("sqlite", "sqlite3", "db", "db3", "s3db", "sl3", "gpkg") -> DatabaseIndex(file, openElsewhere)
+        type == FileType.IMAGE -> ZoomableImage(file.path, name, openElsewhere)
+        type == FileType.PDF -> PdfViewer(file.path, openElsewhere)
         type == FileType.VIDEO || type == FileType.AUDIO -> MediaFileViewer(file.path, openElsewhere)
-        type == FileType.ARCHIVE && (ext in setOf("zip", "jar", "war", "apk", "aab", "7z", "tar", "tgz", "tbz2") ||
-            name.lowercase().endsWith(".tar.gz") || name.lowercase().endsWith(".tar.bz2") || name.lowercase().endsWith(".tar.xz")) -> ArchiveFileViewer(file.path)
-        type == FileType.TEXT || type == FileType.CODE -> SourceReader(file, ext in setOf("md", "markdown"), openElsewhere)
-        else -> ReaderMessage("This format needs another reader.", "Choose an app", openElsewhere)
+        allowArchive && supportsArchivePreview(ext) -> ArchiveFileViewer(file.path,
+            if (ext == originalExt) name else "$name.$ext", openElsewhere)
+        type == FileType.TEXT || type == FileType.CODE || ext == "fb2" -> SourceReader(file, ext, openElsewhere)
+        else -> ReaderMessage("Open $name with a compatible app on this device.", "Open with…", openElsewhere)
     }
 }
 
@@ -68,7 +87,7 @@ internal fun ReaderLoading() {
 
 @Composable
 internal fun ReaderMessage(message: String, label: String? = null, onClick: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (label != null) {

@@ -44,6 +44,7 @@ internal fun WithOfficeReader(onOpenElsewhere: () -> Unit, reader: @Composable (
     }
     fun install() {
         if (downloading) return
+        progress = 0
         downloading = true
         error = null
         scope.launch {
@@ -67,9 +68,9 @@ internal fun WithOfficeReader(onOpenElsewhere: () -> Unit, reader: @Composable (
         Column(Modifier.widthIn(max = 420.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Add the Office reader", style = MaterialTheme.typography.headlineMedium)
-            Text("Download LibreOffice once for this device (about 80–100 MB). Then open documents, sheets and slides here, even offline.")
+            Text("Download LibreOffice once for this device (79–94 MB). Then open documents, sheets and slides here, even offline.")
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (downloading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (downloading) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
             Button(enabled = !downloading, onClick = {
                 if (context.packageManager.canRequestPackageInstalls()) install()
                 else runCatching { permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

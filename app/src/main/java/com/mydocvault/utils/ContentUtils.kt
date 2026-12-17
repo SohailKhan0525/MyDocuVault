@@ -9,8 +9,6 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.mydocvault.data.entity.DocumentEntity
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 
 fun getDocumentDisplayName(context: Context, uri: Uri): String {
     val resolver = context.contentResolver
@@ -50,7 +48,19 @@ fun getMimeTypeForFileName(name: String): String {
         "csv" -> "text/csv"
         "tsv" -> "text/tab-separated-values"
         "txt", "log" -> "text/plain"
-        "md" -> "text/markdown"
+        "md", "mdown", "mkd", "markdown" -> "text/markdown"
+        "vcf", "vcard" -> "text/vcard"
+        "ics", "ical", "vcs", "icalendar" -> "text/calendar"
+        "svg" -> "image/svg+xml"
+        "epub" -> "application/epub+zip"
+        "cbz" -> "application/vnd.comicbook+zip"
+        "7z" -> "application/x-7z-compressed"
+        "rar" -> "application/vnd.rar"
+        "json" -> "application/json"
+        "ipynb" -> "application/x-ipynb+json"
+        "mobi" -> "application/x-mobipocket-ebook"
+        "djvu" -> "image/vnd.djvu"
+        "zip" -> "application/zip"
         else -> "*/*"
     }
 }
@@ -69,7 +79,12 @@ fun openDocumentExternally(context: Context, filePath: String, displayName: Stri
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
-        context.startActivity(Intent.createChooser(intent, "Open with"))
+        val chooser = Intent.createChooser(intent, "Open with").apply {
+            putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                arrayOf(android.content.ComponentName(context, com.mydocvault.ViewerActivity::class.java)))
+            if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
         true
     } catch (_: Exception) {
         false
@@ -133,40 +148,11 @@ fun shareDocument(
         rawName
     }
 
-    // Clean staging folder in cache to prevent stale files with old names
-    val shareDir = File(context.cacheDir, "shared_documents").apply { mkdirs() }
-    val shareFile = File(shareDir, finalName)
-
-    try {
-        FileInputStream(sourceFile).use { input ->
-            FileOutputStream(shareFile).use { output ->
-                input.copyTo(output)
-                output.flush()
-            }
-        }
-    } catch (_: Exception) {
-        // If caching fails, fall back to source file
-    }
-
-    val fileToShare = if (shareFile.exists()) shareFile else sourceFile
-    val contentUri: Uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        fileToShare
+    // Let FileProvider report the display name without copying large files on the main thread.
+    val contentUri = FileProvider.getUriForFile(
+        context, "${context.packageName}.fileprovider", sourceFile, finalName
     )
-
-    val mimeType = when (fileType) {
-        FileType.IMAGE -> "image/*"
-        FileType.PDF -> "application/pdf"
-        FileType.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        FileType.VIDEO -> "video/*"
-        FileType.AUDIO -> "audio/*"
-        FileType.TEXT -> "text/*"
-        FileType.ARCHIVE -> "application/zip"
-        else -> {
-            getMimeTypeForFileName(finalName)
-        }
-    }
+    val mimeType = getMimeTypeForFileName(finalName)
 
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = mimeType

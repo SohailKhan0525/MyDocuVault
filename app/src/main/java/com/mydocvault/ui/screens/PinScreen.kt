@@ -1,68 +1,48 @@
 package com.mydocvault.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.safeDrawingPadding
-import com.mydocvault.ui.theme.vaultWash
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.mydocvault.ui.navigation.NavRoutes
-import com.mydocvault.utils.BiometricAuth
+import com.mydocvault.ui.theme.vaultWash
 import com.mydocvault.utils.AndroidKeystoreCipher
+import com.mydocvault.utils.BiometricAuth
 import com.mydocvault.viewmodel.AuthViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+private enum class PinStep(val title: String, val hint: String, val action: String) {
+    Unlock("Unlock your vault", "Enter your four-digit PIN.", "Unlock"),
+    Verify("Enter current PIN", "Verify your identity to change your PIN.", "Continue"),
+    Choose("Choose your PIN", "Enter four digits to protect your files.", "Continue"),
+    Confirm("Confirm your PIN", "Enter the same four digits again.", "Set PIN")
+}
+
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
 fun PinScreen(
     navController: NavController,
     mode: String,
@@ -73,285 +53,264 @@ fun PinScreen(
     val savedPin by viewModel.pinState.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val changing = mode == "change"
+    // Keep entered digits and the verification step out of saved state.
+    var pin by remember(mode) { mutableStateOf("") }
+    var firstPin by remember(mode) { mutableStateOf("") }
+    var verified by remember(mode) { mutableStateOf(false) }
+    var error by remember(mode) { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var prompted by remember { mutableStateOf(false) }
 
-    var pin by remember { mutableStateOf("") }
-    var firstPin by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var autoBiometricPromptAttempted by remember { mutableStateOf(false) }
-
-    val isCreate = mode == "create"
     val credentialExists = !savedPin.isNullOrBlank()
-    val pinKeyUnavailable = savedPin == AndroidKeystoreCipher.KEY_UNAVAILABLE_SENTINEL
-    val canUnlock = credentialExists && !pinKeyUnavailable
+    val step = when {
+        changing && !verified -> PinStep.Verify
+        !changing && (mode != "create" || (credentialExists && !saving)) -> PinStep.Unlock
+        firstPin.isEmpty() -> PinStep.Choose
+        else -> PinStep.Confirm
+    }
+    val requiresCredential = step == PinStep.Unlock || step == PinStep.Verify
+    val keyUnavailable = requiresCredential && savedPin == AndroidKeystoreCipher.KEY_UNAVAILABLE_SENTINEL
+    val canEnter = !saving && (!requiresCredential || (credentialExists && !keyUnavailable))
+    val showBiometric = (step == PinStep.Unlock || keyUnavailable) && credentialExists &&
+        biometricEnabled && context is FragmentActivity
 
-    LaunchedEffect(isCreate, biometricEnabled, credentialExists, context) {
-        if (!isCreate && biometricEnabled && credentialExists &&
-            !autoBiometricPromptAttempted && context is FragmentActivity
-        ) {
-            autoBiometricPromptAttempted = true
-            val biometric = BiometricAuth(context)
-            if (biometric.canAuthenticate()) {
-                biometric.authenticate(
-                    title = "Unlock MyDocVault",
-                    subtitle = "Authenticate to access your private vault",
-                    onSuccess = {
-                        val destination = if (initialDocumentId != null) "${NavRoutes.Document}/$initialDocumentId" else NavRoutes.Home
-                        navController.navigate(destination) {
-                            popUpTo(NavRoutes.PinPattern) { inclusive = true }
-                        }
-                    },
-                    onError = { message -> error = message }
-                )
+    fun enterVault() {
+        if (navController.currentDestination?.route != NavRoutes.PinPattern) return
+        val destination = if (initialDocumentId != null) "${NavRoutes.Document}/$initialDocumentId" else NavRoutes.Home
+        navController.navigate(destination) { popUpTo(NavRoutes.PinPattern) { inclusive = true } }
+    }
+
+    fun authenticated() {
+        if (changing) {
+            verified = true
+            pin = ""
+            error = ""
+        } else enterVault()
+    }
+
+    fun promptBiometric(manual: Boolean) {
+        if (!showBiometric || context !is FragmentActivity) return
+        val biometric = BiometricAuth(context)
+        if (biometric.canAuthenticate()) {
+            biometric.authenticate(
+                title = if (changing) "Change your PIN" else "Unlock MyDocuVault",
+                subtitle = "Verify your identity",
+                onSuccess = { authenticated() },
+                onError = { error = it }
+            )
+        } else if (manual) {
+            error = "Biometric unlock is unavailable."
+        }
+    }
+    LaunchedEffect(showBiometric, step) {
+        if (step == PinStep.Unlock && showBiometric && !prompted) {
+            prompted = true
+            promptBiometric(manual = false)
+        }
+    }
+
+    fun submit() {
+        if (pin.length != 4 || !canEnter || saving) return
+        when (step) {
+            PinStep.Verify, PinStep.Unlock -> {
+                if (viewModel.verifyPin(pin)) authenticated()
+                else {
+                    pin = ""
+                    error = "Incorrect PIN. Try again."
+                }
+            }
+            PinStep.Choose -> {
+                firstPin = pin
+                pin = ""
+            }
+            PinStep.Confirm -> {
+                if (firstPin != pin) {
+                    firstPin = ""
+                    pin = ""
+                    error = "The PINs differed. Choose your PIN again."
+                    return
+                }
+                saving = true
+                val confirmed = pin
+                scope.launch {
+                    try {
+                        viewModel.setPin(confirmed)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        saving = false
+                        error = "Couldn’t save your PIN. Please try again."
+                        return@launch
+                    }
+                    if (changing) navController.popBackStack() else enterVault()
+                }
             }
         }
     }
-    val header = if (!isCreate) "Unlock your vault" else if (firstPin.isEmpty()) "Choose your PIN" else "Confirm your PIN"
-    val subheader = if (isCreate && firstPin.isNotEmpty()) "Enter the same four digits again" else if (isCreate) "Enter four digits to protect your files" else if (!canUnlock) "Loading…" else "Enter your PIN to unlock"
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .vaultWash().safeDrawingPadding(),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().vaultWash().safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 420.dp).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Header section
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 20.dp)
-            ) {
-                Text("MyDocuVault", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = header,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = subheader,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                PinDots(count = 4, filled = pin.length)
-                Spacer(modifier = Modifier.height(12.dp))
-                if (pinKeyUnavailable) {
-                    Text(
-                        text = "The secure PIN key is unavailable. Use biometric unlock if it is enabled on this device.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                } else if (error.isNotBlank()) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+        val wide = maxWidth >= 680.dp || (maxWidth >= 500.dp && maxHeight < 500.dp)
+        val compact = maxHeight < 600.dp
+        val keypad = @Composable {
+            PinKeypad(
+                enabled = canEnter, digits = pin.length, action = if (saving) "Saving…" else step.action,
+                keyHeight = if (compact) 48.dp else 60.dp,
+                onDigit = {
+                    if (pin.length < 4 && !saving) {
+                        pin += it
+                        error = ""
+                    }
+                },
+                onDelete = { pin = pin.dropLast(1); error = "" },
+                onBiometric = if (showBiometric) ({ promptBiometric(manual = true) }) else null,
+                onSubmit = ::submit
+            )
+        }
+        val intro = @Composable {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (changing) {
+                    IconButton(onClick = { navController.popBackStack() }, enabled = !saving,
+                        modifier = Modifier.align(Alignment.Start)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to settings")
+                    }
                 } else {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    VaultWordmark()
+                    Spacer(Modifier.height(if (compact) 16.dp else 32.dp))
+                }
+                AnimatedContent(targetState = step, label = "PIN instructions") { current ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(current.title, Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            when {
+                                keyUnavailable -> "The secure PIN key is unavailable on this device."
+                                requiresCredential && !credentialExists -> "Loading…"
+                                else -> current.hint
+                            },
+                            style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                PinDots(pin.length)
+                Box(Modifier.heightIn(min = 28.dp).padding(top = 6.dp)) {
+                    val message = error.ifBlank {
+                        if (keyUnavailable && showBiometric) "Use the fingerprint button to verify your identity." else ""
+                    }
+                    if (message.isNotBlank()) {
+                        Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center)
+                    }
                 }
             }
-
-            // Keypad section
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth()
+        }
+        if (wide) {
+            Row(
+                Modifier.widthIn(max = 880.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        userScrollEnabled = false,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().height(216.dp)
-                    ) {
-                        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back")
-                        items(keys) { key ->
-                            when (key) {
-                                "" -> Spacer(modifier = Modifier.height(48.dp))
-                                "back" -> {
-                                    FilledTonalIconButton(
-                                        onClick = {
-                                            if (pin.isNotEmpty()) pin = pin.dropLast(1)
-                                            error = ""
-                                        },
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .fillMaxWidth(),
-                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Delete last digit",
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    FilledTonalButton(
-                                        onClick = {
-                                            if (pin.length < 4) {
-                                                pin += key
-                                                error = ""
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .fillMaxWidth(),
-                                        shape = CircleShape,
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                    ) {
-                                        Text(
-                                            text = key,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            if (pin.length != 4) {
-                                error = "PIN must be 4 digits"
-                                return@Button
-                            }
-                            if (isCreate) {
-                                if (firstPin.isEmpty()) {
-                                    firstPin = pin
-                                    pin = ""
-                                    return@Button
-                                }
-                                if (firstPin != pin) {
-                                    firstPin = ""
-                                    pin = ""
-                                    error = "The PINs differed. Choose your PIN again."
-                                    return@Button
-                                }
-                                scope.launch {
-                                    try {
-                                        viewModel.setPin(pin)
-                                        val destination = if (initialDocumentId != null) "${NavRoutes.Document}/$initialDocumentId" else NavRoutes.Home
-                                        navController.navigate(destination) {
-                                            popUpTo(NavRoutes.PinPattern) { inclusive = true }
-                                        }
-                                    } catch (_: Exception) {
-                                        error = "Could not secure the PIN on this device. Please try again."
-                                    }
-                                }
-                            } else {
-                                val current = savedPin
-                                if (!current.isNullOrBlank() && pin == current) {
-                                    val destination = if (initialDocumentId != null) "${NavRoutes.Document}/$initialDocumentId" else NavRoutes.Home
-                                    navController.navigate(destination) {
-                                        popUpTo(NavRoutes.PinPattern) { inclusive = true }
-                                    }
-                                } else {
-                                    error = "Incorrect PIN"
-                                    pin = ""
-                                }
-                            }
-                        },
-                        enabled = isCreate || canUnlock,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        )
-                    ) {
-                        Text(
-                            text = if (!isCreate) "Unlock" else if (firstPin.isEmpty()) "Continue" else "Set PIN",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    if (!isCreate && biometricEnabled && context is FragmentActivity) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = {
-                                val biometric = BiometricAuth(context)
-                                if (biometric.canAuthenticate()) {
-                                    biometric.authenticate(
-                                        title = "Unlock MyDocVault",
-                                        subtitle = "Use your biometric",
-                                        onSuccess = {
-                                            val destination = if (initialDocumentId != null) "${NavRoutes.Document}/$initialDocumentId" else NavRoutes.Home
-                                            navController.navigate(destination) {
-                                                popUpTo(NavRoutes.PinPattern) { inclusive = true }
-                                            }
-                                        },
-                                        onError = { message -> error = message }
-                                    )
-                                } else {
-                                    error = "Biometric not available"
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            shape = CircleShape
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Fingerprint,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(
-                                text = "Use biometric",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
-                }
+                Box(Modifier.weight(0.9f), contentAlignment = Alignment.Center) { intro() }
+                Box(Modifier.weight(1.1f), contentAlignment = Alignment.Center) { keypad() }
+            }
+        } else {
+            Column(
+                Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                intro()
+                keypad()
             }
         }
     }
 }
 
 @Composable
-private fun PinDots(count: Int, filled: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(count) { index ->
-            val isFilled = index < filled
-            val dotSize by animateDpAsState(
-                targetValue = if (isFilled) 16.dp else 12.dp,
-                animationSpec = spring(stiffness = Spring.StiffnessHigh),
-                label = "dot_size_$index"
+private fun PinKeypad(
+    enabled: Boolean,
+    digits: Int,
+    action: String,
+    keyHeight: Dp,
+    onDigit: (String) -> Unit,
+    onDelete: () -> Unit,
+    onBiometric: (() -> Unit)?,
+    onSubmit: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(4) { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                repeat(3) { column ->
+                    val key = row * 3 + column + 1
+                    val tile = Modifier.weight(1f).heightIn(min = keyHeight)
+                    when (key) {
+                        10 -> if (onBiometric == null) Spacer(tile) else {
+                            IconButton(onClick = onBiometric, modifier = tile) {
+                                Icon(Icons.Default.Fingerprint, "Use biometric unlock", Modifier.size(30.dp),
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        12 -> IconButton(onClick = onDelete, enabled = enabled && digits > 0, modifier = tile) {
+                            Icon(Icons.AutoMirrored.Filled.Backspace, "Delete last digit")
+                        }
+                        else -> {
+                            val digit = if (key == 11) "0" else key.toString()
+                            Surface(
+                                onClick = { onDigit(digit) }, enabled = enabled && digits < 4,
+                                modifier = tile.semantics { role = Role.Button },
+                                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(digit, Modifier.padding(vertical = 6.dp),
+                                        style = MaterialTheme.typography.headlineSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = onSubmit, enabled = enabled && digits == 4,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = keyHeight),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Text(action, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun PinDots(filled: Int) {
+    Row(Modifier.semantics {
+        contentDescription = "PIN"
+        stateDescription = "$filled of 4 digits entered"
+        liveRegion = LiveRegionMode.Polite
+    }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(4) { index ->
+            val selected = index < filled
+            val size by animateDpAsState(
+                if (selected) 18.dp else 12.dp,
+                animationSpec = spring(stiffness = Spring.StiffnessHigh), label = "PIN dot"
             )
-            val dotColor by animateColorAsState(
-                targetValue = if (isFilled) MaterialTheme.colorScheme.primary
-                              else MaterialTheme.colorScheme.outline,
-                label = "dot_color_$index"
+            val color by animateColorAsState(
+                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                label = "PIN digit entered"
             )
-            Box(
-                modifier = Modifier.size(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.size(dotSize).background(color = dotColor, shape = CircleShape))
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size).background(color, CircleShape))
             }
         }
     }

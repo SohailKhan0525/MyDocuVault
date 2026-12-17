@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,6 +95,13 @@ fun ExternalViewerScreen(
     val context = LocalContext.current
     val folders by viewModel.folders.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
+    val saveError by viewModel.saveError.collectAsState()
+    LaunchedEffect(saveError) {
+        saveError?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearSaveError()
+        }
+    }
 
     var tempFile by remember { mutableStateOf<File?>(null) }
     var previewError by remember { mutableStateOf<String?>(null) }
@@ -221,7 +230,11 @@ fun ExternalViewerScreen(
                                         setDataAndType(targetUri, getMimeTypeForFileName(displayName))
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
-                                    context.startActivity(Intent.createChooser(openIntent, "Open with"))
+                                    val chooser = Intent.createChooser(openIntent, "Open with").apply {
+                                        putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                                            arrayOf(android.content.ComponentName(context, ViewerActivity::class.java)))
+                                    }
+                                    context.startActivity(chooser)
                                 } catch (_: Exception) {
                                     Toast.makeText(context, "Could not open externally", Toast.LENGTH_SHORT).show()
                                 }
@@ -276,7 +289,7 @@ fun ExternalViewerScreen(
             shape = RoundedCornerShape(24.dp),
             title = { Text("Save to Vault") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = saveName,
                         onValueChange = { saveName = it },

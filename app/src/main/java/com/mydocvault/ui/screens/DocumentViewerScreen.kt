@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.OpenInNew
+import com.mydocvault.utils.openDocumentExternally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +69,12 @@ fun DocumentViewerScreen(
     val context = LocalContext.current
     var showSheet by remember { mutableStateOf(false) }
 
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val error by viewModel.error.collectAsState()
+    val host = remember { androidx.compose.material3.SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(error) {
+        error?.let { host.showSnackbar(it); viewModel.clearError() }
+    }
     val replaceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
         onResult = { uri: Uri? ->
@@ -77,6 +86,7 @@ fun DocumentViewerScreen(
     )
 
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(host) },
         topBar = {
             TopAppBar(
                 title = {
@@ -128,17 +138,30 @@ fun DocumentViewerScreen(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             containerColor = MaterialTheme.colorScheme.surface
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(
-                    text = "Actions",
+                    text = doc.name,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 DocSheetItem(
+                    icon = Icons.Default.OpenInNew,
+                    title = "Open with…",
+                    subtitle = "Choose another app on this device",
+                    onClick = {
+                        showSheet = false
+                        if (!openDocumentExternally(context, doc.filePath, doc.name)) {
+                            android.widget.Toast.makeText(context, "Couldn’t open this file.", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
+                DocSheetItem(
                     icon = Icons.Default.Share,
                     title = "Share",
-                    subtitle = "Send via WhatsApp, email, or other apps",
+                    subtitle = "Send a copy of this file",
                     onClick = {
                         showSheet = false
                         shareDocument(context, doc)
@@ -153,7 +176,7 @@ fun DocumentViewerScreen(
                         replaceLauncher.launch(arrayOf("*/*"))
                     }
                 )
-                DocSheetItem(
+                if (doc.folderId != null) DocSheetItem(
                     icon = Icons.Default.DriveFileMove,
                     title = "Move to root",
                     subtitle = "Clear folder assignment",
@@ -170,7 +193,7 @@ fun DocumentViewerScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
-                    folders.forEach { folder ->
+                    folders.filterNot { it.id == doc.folderId }.forEach { folder ->
                         DocSheetItem(
                             icon = Icons.Default.FolderOpen,
                             title = folder.name,
