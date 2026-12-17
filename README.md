@@ -4,30 +4,22 @@
 
 ---
 
-## What Does It Do?
+## Get started
 
-Start in **Browse** to organise folders or import several files at once. **Recent** shows the latest changes across your vault. Tap the star beside a file to keep it in **Starred**. Search names and notes, filter by file type or sort by name, format and last modification.
+[Download the latest release](https://github.com/SohailKhan0525/MyDocuVault/releases/latest) and install the APK whose name starts with `MyDocuVault-v` (for example, `MyDocuVault-v1.18.0.apk`). For Office documents, let the vault select the matching LibreOffice reader for your phone. It needs a one-time installation and works offline after that.
 
-New files use private app storage by default. You can choose public Documents or Downloads in Settings. The PIN protects the app and the device keystore protects its saved credential. Documents and exported ZIPs use the storage location’s file protections.
+<img src="screenshots/recent-v1.18.0.png" width="310" alt="The Recent tab on Android with a starred PDF in Travel, a Markdown file and filters for both formats">
 
-### Interoperability & Sharing
-- 📲 **Open with MyDocu** — open files directly from WhatsApp, Telegram, Gmail, and file managers with in-app viewing and optional saving to a vault folder
-- 📤 **Preserved File Names on Sharing** — original document names are cleanly preserved when sharing files with other apps
-- 🗂️ **Configurable Storage Location** — choose where your documents are stored (Documents, Downloads, or Private App Storage) with automatic disk folder creation
+1. Set a PIN and optionally enable biometric unlock in **Settings → Security**.
+2. Go to **Browse → Add files** to import several files, pick photos or build a PDF from images. You can also open a file directly from another app using Android’s **Open with** menu.
+3. Select **Recent** for the latest changes across folders. Tap the star beside a file to keep it in **Starred**.
+4. Search names and notes or tap a format to filter across folders. Sort by name, file type or modification time.
 
-### Security
-- 🔒 **PIN lock** — 4-digit PIN checked on every app launch; the stored PIN is encrypted with AES-GCM using a device-bound Android Keystore key
-- 👆 **Biometric unlock** — optional fingerprint/face authentication prompts automatically when enabled; cancelling falls back to the PIN
-- 🗄️ **Private storage by default** — new/unconfigured installs use app-private internal storage; public Documents/Downloads storage remains an optional setting
-- 🛡️ **Local data protections** — Android backup is disabled for vault data, screenshots/recent-app thumbnails are blocked, and ZIP restore validates paths and extraction limits
-- 📵 **Offline-first** — no account or cloud sync is required
+### Storage and privacy
 
-### File Management
-- 📁 **Nested folders** — create, rename, and delete folders at any depth on disk and in database
-- 📥 **Import any file** — Office spreadsheets and presentations, Word files, PDFs, images, archives, media, code, and other extensions
-- ✏️ **Rename & move** — reorganise documents without re-importing
-- 🔄 **Replace** — swap a document's file while keeping its metadata
-- 🗑️ **Delete** — remove individual documents or entire folders
+New files use private app storage by default. You can choose public Documents or Downloads in Settings. Anyone with access to a public folder may be able to read those files outside the vault.
+
+The PIN controls access to the app. A device-bound Android Keystore key protects the stored PIN. Documents and backup ZIPs rely on the storage location’s protections. The app blocks screenshots of the vault and disables Android’s automatic app backup. The image above comes from an emulator test with sample data.
 
 ### Document viewing
 
@@ -49,25 +41,19 @@ The vault and Android’s **Open with** action share the same offline readers.
 
 Files stay on the device for previews. For specialist formats, unsupported codecs, encrypted archives and larger entries, use **Open with** and choose a compatible installed app.
 
-### Backup and restore
+## Backup and restore
 
-**Settings → Backup and restore** creates a ZIP in the app’s backup directory with the database and private documents. Files saved to public Documents and Downloads are referenced by path. Keep separate copies of those files. The automatic backup runs about every eight hours when the battery allows. A completed backup replaces the previous copy. Restoring validates the archive and file index before replacing documents and asks you to unlock the vault again. The backup limit is 2 GiB uncompressed and 50,000 entries.
+Use **Settings → Backup and restore → Back up now** to save the database and private documents in a ZIP in app storage. The automatic backup runs about every eight hours when the battery allows. A completed backup replaces the previous copy. The limit is 2 GiB uncompressed and 50,000 entries.
 
-### App Updates
+**Keep separate copies of files saved to public Documents or Downloads.** The ZIP records their paths only. Copy important files out of app storage before uninstalling.
+
+To restore, select **Restore from backup** and choose a ZIP. The app validates the archive and index, replaces your private documents and index, then asks you to unlock the vault again.
+
+## Updates
 
 Use **Settings → Updates → Release notifications** to allow update alerts. Android schedules connected background checks roughly every six hours, including after reboots. Timing depends on power and network availability. Each newer version is announced once.
 
-- 🔔 **Auto-check on launch** — checks GitHub Releases when you reach the library and offers to download newer versions
-- 🔔 **Manual check** — tap *Check* in Settings → Updates to check on demand
-- ⬇️ **In-app download & install** — downloads the APK with a progress bar and launches the system installer
-
----
-
-## Screenshots
-
-> _Screenshots will be added in a future update._
-
----
+The library also checks for new versions on launch. To check manually, use **Settings → Updates → Check for updates**. Review the release notes, tap **Download** and confirm the installation in Android.
 
 ## Tech Stack
 
@@ -79,7 +65,7 @@ Use **Settings → Updates → Release notifications** to allow update alerts. A
 | Dependency Injection | Hilt 2.52 |
 | Database | Room 2.6.1 |
 | Preferences | DataStore 1.1.1 |
-| Navigation | Navigation Compose 2.8.0 |
+| Navigation | Navigation Compose 2.8.9 |
 | Background Tasks | WorkManager 2.9.1 |
 | Async | Kotlin Coroutines & Flow |
 | Image Loading | Coil 2.6.0 |
@@ -98,31 +84,15 @@ Use **Settings → Updates → Release notifications** to allow update alerts. A
 
 ---
 
-## Project Structure
+## Project structure
 
-```
-app/src/main/java/com/mydocvault/
-├── data/           # Room entities, DAOs, database, repository
-├── di/             # Hilt modules and dependency bindings
-├── ui/             # Jetpack Compose screens and reusable components
-│   ├── screens/    # Splash, Pin, Home, Folder, Document, Settings
-│   └── components/ # PinDots, ZoomableImage, PdfViewer, etc.
-├── viewmodel/      # AuthViewModel, HomeViewModel, FolderViewModel,
-│                   #   DocumentViewModel, SettingsViewModel
-├── workers/        # BackupWorker (WorkManager)
-└── utils/          # File helpers, BackupManager, UpdateChecker,
-                    #   UpdateNotificationHelper, BackupNotificationHelper,
-                    #   FileType enum
-```
+| Module | Responsibilities |
+|---|---|
+| [app](app/src/main/java/com/mydocvault) | Vault, file readers, storage, backup and update checks |
+| [reader](reader) | Separately installed read-only Office viewer for each supported processor |
+| [libreofficekit](libreofficekit) | LibreOffice Android bridge, native runtime and configuration |
 
-### Navigation flow
-
-```
-Splash ──► PIN (create or unlock) ──► Home ──► Folder ──► Document
-                                           └──► Settings (Security · Backup · Updates)
-```
-
----
+Home and nested folders share the same screen and view model. The app’s Compose screens observe state from view models. The repository coordinates Room and file operations. WorkManager schedules backup and release checks.
 
 ## Setup
 
@@ -153,18 +123,24 @@ sdk.dir=/workspaces/MyDocuVault/android-sdk
 ## Build
 
 ```bash
-# Assemble debug APK
-./gradlew assembleDebug
+# Build the main app and run unit tests
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+
+# Build Office reader APKs for each supported processor
+./gradlew :reader:assembleDebug
 
 # Full build (compile + lint + test)
 ./gradlew build
 ```
 
+The reader build downloads and verifies the runtime packages listed in [runtime-packages.tsv](libreofficekit/runtime-packages.tsv). See the [LibreOffice notice](THIRD_PARTY_LIBREOFFICE_NOTICE.md) for sources and licenses.
+
 ### APK output locations
 
 | Variant | Path |
 |---|---|
-| Debug | `app/build/outputs/apk/debug/app-debug.apk` |
+| Vault debug | `app/build/outputs/apk/debug/app-debug.apk` |
+| Reader debug | `reader/build/outputs/apk/debug/reader-<abi>-debug.apk` |
 
 ### Release versions
 
@@ -172,58 +148,7 @@ For a release, set the SemVer `versionName` and a `versionCode` higher than all 
 
 A push to `main` with a new version, or a matching `v<versionName>` tag, builds the signed universal APK and publishes it with a SHA-256 checksum. Existing releases are skipped. The updater selects the stable release APK by filename. The main APK is limited to 50 MB (decimal). Four separately signed LibreOffice reader APKs are published by processor type. The vault downloads the matching reader on request, verifies its package name and signing certificate, and opens the Android installer. Once installed, Office reading works offline. Users upgrading from the bundled reader need this one-time installation.
 
-**Release signing setup:** the existing signing file `app/keystore/mydocvault.keystore` and the signing defaults used by previous releases are retained. The release workflow uses that same file and does not require you to create new GitHub Actions secrets. Do not regenerate, replace, delete, or move the keystore for routine updates. Keep a separate offline copy of the keystore somewhere safe.
-
----
-
-## Architecture Overview
-
-MyDocuVault follows the **MVVM** pattern with a unidirectional data flow:
-
-```
-Compose UI  ◄──StateFlow──  ViewModel  ◄──Flow──  Repository
-                                │                      │
-                           (Hilt DI)             Room DB + FileManager
-
-WorkManager ──► BackupWorker ──► BackupManager ──► ZIP (documents + DB)
-
-MyDocVaultApp.onCreate() ──► UpdateChecker ──► UpdateNotificationHelper
-```
-
-- **UI layer** — stateless Compose screens that observe `StateFlow` from ViewModels.
-- **ViewModel layer** — business logic, state management, Hilt-injected, coroutines on `Dispatchers.IO`.
-- **Data layer** — `VaultRepositoryImpl` coordinates the Room database and the filesystem; DAOs expose `Flow` for reactive updates.
-- **Workers layer** — `BackupWorker` runs as a `CoroutineWorker` managed by WorkManager; receives `BackupManager` via Hilt injection.
-- **Update layer** — `UpdateChecker` fetches GitHub Releases on every app launch; `UpdateNotificationHelper` posts a system notification when a newer version is found.
-
----
-
-## Backup Details
-
-| Item | Value |
-|---|---|
-| Backup destination | `Documents/MyDocuVaultBackup/` on external storage |
-| File format | ZIP archive |
-| File naming | `MyDocuVault_backup_YYYY-MM-DD_HH-mm-ss.zip` |
-| Contents | `documents/` (all imported files) + `db/vault.db` (Room database + WAL) |
-| Auto-backup interval | Every 8 hours (requires battery not low) |
-| Restore method | Settings → Backup & Restore → *Restore backup* → pick ZIP file |
-| Post-restore action | Restart the app to reload data |
-
----
-
-## Update Checker Details
-
-| Item | Value |
-|---|---|
-| API source | GitHub Releases (`releases/latest`) |
-| Check on launch | Yes — silent background check every launch |
-| Manual check | Settings → Updates → *Check* |
-| Notification | System notification when a newer version is found |
-| In-app dialog | Shown in Settings after manual check finds an update |
-| Download | In-app with progress bar, then system APK installer |
-
----
+The vault and reader must have matching signing certificates. The release workflow checks both against the existing signing identity before publishing.
 
 ## Contributing
 
@@ -235,7 +160,7 @@ MyDocVaultApp.onCreate() ──► UpdateChecker ──► UpdateNotificationHel
 
 ## License
 
-This project is released under the **MIT License**.
+The vault’s own code is released under the **MIT License**. See the [LibreOffice notice](THIRD_PARTY_LIBREOFFICE_NOTICE.md) for third-party components.
 
 ```
 MIT License
